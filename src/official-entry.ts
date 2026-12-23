@@ -27,6 +27,9 @@ import { lwwUpdateMetaReducer } from '../vendor-source/src/app/root-store/meta/t
 export {convertOpToAction} from '../vendor-source/src/app/op-log/apply/operation-converter.util';
 export {DEFAULT_TASK} from '../vendor-source/src/app/features/tasks/task.model';
 export {DEFAULT_PROJECT} from '../vendor-source/src/app/features/project/project.const';
+export {DEFAULT_TAG} from '../vendor-source/src/app/features/tag/tag.const';
+export {EMPTY_SIMPLE_COUNTER,DEFAULT_SIMPLE_COUNTERS} from '../vendor-source/src/app/features/simple-counter/simple-counter.const';
+export {getSimpleCounterStreakDuration} from '../vendor-source/src/app/features/simple-counter/get-simple-counter-streak-duration';
 
 export {KNOWN_ACTION_TYPES} from '../vendor-source/src/app/op-log/core/action-types.enum';
 export {sortTimeTrackingAndTasksFromArchiveYoungToOld} from '../vendor-source/src/app/features/archive/util/sort-data-to-flush';

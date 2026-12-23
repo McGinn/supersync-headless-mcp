@@ -24,6 +24,14 @@ export function validateDates(input:DateInput){
 export function hasDates(input:DateInput){return Object.keys(dateSchema).some(k=>input[k as keyof DateInput]!==undefined);}
 // SP pure reducers read appState for their logical day. Capture it from the
 // operation timestamp in the single-account owner's timezone, not host UTC.
+export function timeZone(){return TIMEZONE;}
+/** YYYY-MM-DD of an instant in a timezone (default: the home TIMEZONE). */
+export function calendarDay(instant:number,zone:string=TIMEZONE){return new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(instant));}
+/** Fallback hour the working day ends for time reports when the account has no start-of-next-day setting (DAY_START_HOUR, default 4). */
+export function dayStartHour(env:NodeJS.ProcessEnv=process.env){
+ const raw=env.DAY_START_HOUR;if(raw===undefined||raw==='')return 4;
+ if(!/^\d{1,2}$/.test(raw)||Number(raw)>23)throw new Error('SERVER_CONFIG_INVALID');return Number(raw);
+}
 export function validTimeZone(zone:string){try{new Intl.DateTimeFormat('en-CA',{timeZone:zone});return true;}catch{return false;}}
 export function dateContext(official:any,state:any,now:number,zone:string=TIMEZONE){
  const cfg=state.globalConfig?.misc??{};

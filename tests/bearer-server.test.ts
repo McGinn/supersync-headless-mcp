@@ -19,11 +19,11 @@ test('bearer mode rejects missing and wrong tokens and gates write tools on MCP_
   assert.equal((await rpc(url,'Bearer '+TOKEN.slice(1),'tools/list')).status,401);
   assert.equal((await rpc(url,'Bearer '+TOKEN,'initialize')).status,200);
   const tools=(await (await rpc(url,'Bearer '+TOKEN,'tools/list',2)).json()).result.tools.map((t:any)=>t.name);
-  assert.equal(tools.length,9);assert.ok(!tools.includes('create_task'));
+  assert.equal(tools.length,15);assert.ok(!tools.includes('create_task'));
   assert.equal((await fetch(url.replace('/mcp','/.well-known/oauth-protected-resource'))).status,404);
  });
  await withServer(true,async url=>{
   const tools=(await (await rpc(url,'Bearer '+TOKEN,'tools/list',2)).json()).result.tools.map((t:any)=>t.name);
-  assert.equal(tools.length,18);assert.ok(tools.includes('create_task'));assert.ok(!tools.some((n:string)=>n.startsWith('delete')));
+  assert.equal(tools.length,43);assert.ok(tools.includes('create_task'));assert.ok(!tools.some((n:string)=>n.startsWith('delete')));
  });
 });

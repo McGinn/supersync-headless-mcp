@@ -7,7 +7,7 @@ import {authorize} from './auth.js';
 import {loadServerConfig} from './config.js';
 import {loadAccounts,parseAccounts,resolveAccount,type Account} from './accounts.js';
 import {createSync} from './sync.js';
-import {createWriter} from './write.js';
+import {createWriter,accountChangeLogPath} from './write.js';
 
 const settings=loadServerConfig();
 process.umask(0o077);
@@ -15,12 +15,13 @@ process.umask(0o077);
 const runtimes=new Map<string,{sync:ReturnType<typeof createSync>;writer:ReturnType<typeof createWriter>}>();
 function runtime(account:Account){
  let value=runtimes.get(account.identity);
- if(!value){const sync=createSync(account);value={sync,writer:createWriter(account,sync)};runtimes.set(account.identity,value);}return value;
+ if(!value){const sync=createSync(account);value={sync,writer:createWriter(account,sync,{canDelete:settings.canDelete})};runtimes.set(account.identity,value);}return value;
 }
 
 type Authenticated={account:Account;canWrite:boolean};
 type Authenticator={
  authenticate(header:string|undefined):Promise<Authenticated>;
+ account?:Account;
  unauthorizedHeaders():Record<string,string>;
  metadata?:{path:string;body:unknown};
 };
@@ -32,6 +33,7 @@ function bearerAuthenticator(cfg:Extract<typeof settings,{mode:'bearer'}>):Authe
  const digest=(value:string)=>createHash('sha256').update(value).digest();
  const expected=digest(cfg.token);
  return {
+  account,
   async authenticate(header){
    if(!header?.startsWith('Bearer '))throw new Error('NO_TOKEN');
    if(!timingSafeEqual(digest(header.slice(7)),expected))throw new Error('AUTH_FAILED');
@@ -77,9 +79,13 @@ const server=createServer(async(req,res)=>{
  try{for await(const chunk of req){size+=chunk.length;if(size>65536){json(413,{error:'request_too_large'});return;}chunks.push(chunk);}}
  catch{return;}
  let body;try{body=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{return json(400,{error:'invalid_json'});}
- const selected=runtime(caller.account);const mcp=makeServer(selected.sync.current,caller.canWrite,selected.writer);const transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true});
+ const selected=runtime(caller.account);const mcp=makeServer(selected.sync.current,caller.canWrite,selected.writer,{canDelete:settings.canDelete,changeLogPath:accountChangeLogPath(caller.account)});const transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true});
  res.on('close',()=>{void transport.close();void mcp.close();});
  try{await mcp.connect(transport);await transport.handleRequest(req,res,body);console.info(JSON.stringify({event:'mcp_request',method:['initialize','tools/list','notifications/initialized'].includes(body?.method)?body.method:'other',status:res.statusCode}));}catch{if(!res.headersSent)json(500,{error:'mcp_failed'});}
 });
 server.requestTimeout=30000;server.headersTimeout=10000;
-server.listen(settings.port,'0.0.0.0',()=>console.log(JSON.stringify({event:'listening',port:settings.port,auth:settings.mode,writes:settings.mode==='bearer'?settings.canWrite:'role-gated'})));
+server.listen(settings.port,'0.0.0.0',()=>{
+ console.log(JSON.stringify({event:'listening',port:settings.port,auth:settings.mode,writes:settings.mode==='bearer'?settings.canWrite:'role-gated',deletes:settings.canDelete}));
+ // Single-account bearer mode: replay the log now so the first tool call is fast.
+ if(auth.account)void runtime(auth.account).sync.warm();
+});

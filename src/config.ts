@@ -49,14 +49,18 @@ export type BearerServerConfig=z.infer<typeof bearerSchema>&{mode:'bearer'};
  * MCP_AUTH_MODE=oidc (default): Keycloak-issued JWTs with read/write roles.
  * MCP_AUTH_MODE=bearer: one static token (MCP_BEARER_TOKEN); write tools are
  * exposed only when MCP_WRITE_ENABLED=true.
+ * In both modes, tools and undo steps that remove data (delete_task,
+ * delete_habit, undoing a create) additionally need MCP_DELETE_ENABLED=true.
  */
-export function loadServerConfig(env:NodeJS.ProcessEnv=process.env):OidcServerConfig|BearerServerConfig{
+export function loadServerConfig(env:NodeJS.ProcessEnv=process.env):(OidcServerConfig|BearerServerConfig)&{canDelete:boolean}{
  const mode=env.MCP_AUTH_MODE??'oidc';
+ if(env.MCP_DELETE_ENABLED!==undefined&&!['true','false'].includes(env.MCP_DELETE_ENABLED))throw new Error('SERVER_CONFIG_INVALID');
+ const canDelete=env.MCP_DELETE_ENABLED==='true';
  if(mode==='bearer'){
   if(env.MCP_WRITE_ENABLED!==undefined&&!['true','false'].includes(env.MCP_WRITE_ENABLED))throw new Error('SERVER_CONFIG_INVALID');
   const parsed=bearerSchema.safeParse({token:env.MCP_BEARER_TOKEN,canWrite:env.MCP_WRITE_ENABLED==='true',port:env.PORT??1901});
   if(!parsed.success)throw new Error('SERVER_CONFIG_INVALID');
-  return {mode,...parsed.data};
+  return {mode,canDelete,...parsed.data};
  }
  if(mode!=='oidc')throw new Error('SERVER_CONFIG_INVALID');
  const parsed=oidcSchema.safeParse({
@@ -68,6 +72,6 @@ export function loadServerConfig(env:NodeJS.ProcessEnv=process.env):OidcServerCo
  if(!parsed.success)throw new Error('SERVER_CONFIG_INVALID');
  // This server exposes an exact /mcp endpoint.
  if(new URL(parsed.data.resource).pathname!=='/mcp')throw new Error('SERVER_CONFIG_INVALID');
- return {mode,...parsed.data};
+ return {mode,canDelete,...parsed.data};
 }
 export type AuthSettings=Pick<OidcServerConfig,'issuer'|'resource'|'roleClientId'|'readRole'|'writeRole'>;

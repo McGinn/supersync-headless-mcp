@@ -27,12 +27,18 @@ test('deployment configuration accepts independent HTTPS hosts and rejects missi
 test('bearer mode needs a long token and enables writes only when explicitly true',()=>{
  const token='x'.repeat(32);
  const read=loadServerConfig({MCP_AUTH_MODE:'bearer',MCP_BEARER_TOKEN:token});
- assert.deepEqual(read,{mode:'bearer',token,canWrite:false,port:1901});
+ assert.deepEqual(read,{mode:'bearer',canDelete:false,token,canWrite:false,port:1901});
  assert.equal((loadServerConfig({MCP_AUTH_MODE:'bearer',MCP_BEARER_TOKEN:token,MCP_WRITE_ENABLED:'true'}) as any).canWrite,true);
  assert.throws(()=>loadServerConfig({MCP_AUTH_MODE:'bearer',MCP_BEARER_TOKEN:'short'}),/SERVER_CONFIG_INVALID/);
  assert.throws(()=>loadServerConfig({MCP_AUTH_MODE:'bearer'}),/SERVER_CONFIG_INVALID/);
  assert.throws(()=>loadServerConfig({MCP_AUTH_MODE:'bearer',MCP_BEARER_TOKEN:token,MCP_WRITE_ENABLED:'yes'}),/SERVER_CONFIG_INVALID/);
  assert.throws(()=>loadServerConfig({MCP_AUTH_MODE:'basic'}),/SERVER_CONFIG_INVALID/);
+});
+test('deletes are off unless MCP_DELETE_ENABLED is exactly true',()=>{
+ const token='x'.repeat(32);
+ assert.equal(loadServerConfig({MCP_AUTH_MODE:'bearer',MCP_BEARER_TOKEN:token,MCP_WRITE_ENABLED:'true'}).canDelete,false);
+ assert.equal(loadServerConfig({MCP_AUTH_MODE:'bearer',MCP_BEARER_TOKEN:token,MCP_WRITE_ENABLED:'true',MCP_DELETE_ENABLED:'true'}).canDelete,true);
+ assert.throws(()=>loadServerConfig({MCP_AUTH_MODE:'bearer',MCP_BEARER_TOKEN:token,MCP_DELETE_ENABLED:'1'}),/SERVER_CONFIG_INVALID/);
 });
 test('credentials can come from the environment; plain http needs an explicit opt-in',()=>{
  const env={SUPERSYNC_BASE_URL:'https://sync.example.org',SUPERSYNC_ACCESS_TOKEN:'t',SUPERSYNC_ENCRYPTION_PASSWORD:'p'};

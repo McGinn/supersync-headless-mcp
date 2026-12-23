@@ -59,3 +59,22 @@ test('a viewer timezone moves "today" and maps timed tasks to that zone',async()
  assert.ok(home.ids.includes('byTime'));
  assert.deepEqual(searchTasks(official,s,{tagId:'TODAY',timezone:'America/Los_Angeles'},NOW).length,0);
 });
+test('overdue deadlines list undone tasks whose deadline day has passed, in the viewer zone',async()=>{
+ const official=await officialModule();const s=state();
+ const add=(t:any)=>{s.tasks.ids.push(t.id);(s.tasks.entities as any)[t.id]=t;};
+ add(task('deadlinePast',{deadlineDay:'2026-10-14'}));
+ add(task('deadlineToday',{deadlineDay:'2026-10-15'}));
+ add(task('deadlinePastDone',{deadlineDay:'2026-10-01',isDone:true}));
+ // 2026-10-14 16:00 UTC = 10-15 01:00 JST (today, not overdue) but 10-14 09:00 in Los Angeles.
+ add(task('deadlineTime',{deadlineWithTime:Date.UTC(2026,9,14,16,0)}));
+ assert.deepEqual(todayView(official,s,NOW).overdueDeadlines,['deadlinePast']);
+ // NOW is 10-14 20:00 in LA, so a 10-14 deadline is not overdue there yet.
+ assert.deepEqual(todayView(official,s,NOW,'America/Los_Angeles').overdueDeadlines,[]);
+});
+test('search filters by scheduled-day range and rejects an inverted range',async()=>{
+ const official=await officialModule();const s=state();
+ const ids=(r:any[])=>r.map(t=>t.id).sort();
+ assert.deepEqual(ids(searchTasks(official,s,{dueFrom:'2026-10-11',dueTo:'2026-10-14'},NOW)),['overdueTime']);
+ assert.deepEqual(ids(searchTasks(official,s,{dueFrom:'2026-10-16'},NOW)),['future','timeWinsOverDay']);
+ assert.throws(()=>searchTasks(official,s,{dueFrom:'2026-10-20',dueTo:'2026-10-10'},NOW),/SEARCH_VALIDATION_FAILED/);
+});
