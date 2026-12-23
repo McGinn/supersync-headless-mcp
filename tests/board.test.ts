@@ -120,7 +120,7 @@ test('generic board MCP tools enforce write permission, schemas, retired names a
   const server=makeServer((async()=>({state,clock:{},serverSeq:1})) as any,canWrite,writer),client=new Client({name:'fixture',version:'1'}),[a,b]=InMemoryTransport.createLinkedPair();
   await server.connect(a);await client.connect(b);
   try{
-   assert.equal(client.getServerVersion()?.version,'0.4.0');
+   assert.equal(client.getServerVersion()?.version,'0.4.1');
    const read=await client.callTool({name:'get_board',arguments:{id:'b'}});assert.ok(!read.isError);
    const made=await client.callTool({name:'create_board',arguments:{requestId:'r',expectedServerSeq:1,projectId:'p',title:'Board',columns}});
    assert.equal(Boolean(made.isError),!canWrite);assert.equal(calls,canWrite?1:0);
@@ -130,5 +130,5 @@ test('generic board MCP tools enforce write permission, schemas, retired names a
   }finally{await client.close();await server.close();}
  }
  const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')),lock=JSON.parse(readFileSync(new URL('../package-lock.json',import.meta.url),'utf8'));
- assert.equal(pkg.version,'0.4.0');assert.equal(lock.version,pkg.version);assert.equal(lock.packages[''].version,pkg.version);
+ assert.equal(pkg.version,'0.4.1');assert.equal(lock.version,pkg.version);assert.equal(lock.packages[''].version,pkg.version);
 });

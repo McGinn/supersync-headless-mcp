@@ -40,7 +40,7 @@ const ERROR_HINTS:Record<string,string>={
 export function makeServer(provider:typeof current=current,canWrite=false,writer:typeof writeTask=writeTask){
  // Keep the largest supported 50-column board request valid, but bound work
  // before schema validation (including unknown nested properties).
- const mcp=new McpServer({name:'super-productivity-mcp',version:'0.4.0'},{maxToolInputElements:16_384});
+ const mcp=new McpServer({name:'super-productivity-mcp',version:'0.4.1'},{maxToolInputElements:16_384});
  const annotations={readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false};
  const output=(value:Record<string,unknown>)=>{
   const text=JSON.stringify(value);
