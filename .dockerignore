@@ -1,0 +1,14 @@
+.git
+node_modules
+dist
+data
+data-*
+secrets
+.env
+.env.*
+vendor-source
+.upstream-staging-*
+backups
+*.log
+*.sqlite
+*.sqlite-*

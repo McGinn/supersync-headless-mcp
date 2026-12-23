@@ -1,161 +1,146 @@
 # SuperSync MCP
 
-暗号化されたSuperSyncデータを、リモートMCPから読み書きする非公式ブリッジです。
-Super ProductivityのGUIを常駐させず、Node.jsとDockerで動作します。
+An MCP server for [Super Productivity](https://super-productivity.com) that
+works **without the app running**. It connects to your SuperSync server like
+any other device, decrypts the end-to-end encrypted sync log in memory,
+rebuilds your tasks with Super Productivity's own code, and lets an AI
+assistant (Claude, ChatGPT, or any MCP client) read and update them.
 
-**単一ユーザー・単一SuperSyncアカウント向けの実験的実装です。**
-Super Productivity公式プロジェクトとは独立しています。
+> Unofficial. Not affiliated with the Super Productivity project.
+> Forked from [yamichi77/supersync-mcp](https://github.com/yamichi77/supersync-mcp)
+> (original Japanese documentation: [README.ja.md](README.ja.md)).
 
-## 機能
+## How it works
 
-| 種別 | ツール |
-|---|---|
-| 状態・参照 | get_sync_status / list_tasks / get_task |
-| 一覧 | list_projects / list_tags / list_archived_tasks |
-| 作成・本文 | create_task / update_task |
-| 完了・再開 | complete_task / reopen_task |
-| タグ差分 | update_task_tags |
-| 標準Kanban | set_task_kanban_status |
-| プロジェクト作成 | create_project |
-| 汎用ボード | get_board / create_board / update_board |
-
-バージョン0.3.0の全16ツール（readロールのみは7ツール）に入力・出力スキーマを定義しています。
-成功結果はstructuredContentと互換用JSONテキストで返します。
-書込みはreadロールに加えてwriteロールがある場合だけ公開・実行されます。
-
-- タグ変更は指定しないタグを保持します。TODAYは予定日で管理される仮想タグのため対象外です。
-- Kanbanはtodo / in_progress / doneを指定します。進行中はKANBAN_IN_PROGRESSタグを使います。
-- 本文更新はtitle / notesのみ。アーカイブ復元・削除・予定日変更・列内並べ替えは未提供です。
-- ボードは任意の名前・1〜50列・既存タグ・完了/予定/backlogフィルタを指定できます。8状態や相互排他を強制しません。
-- update_boardは既存列の設定だけを更新し、列順・カード配置・プロジェクト範囲・タスク本体を保持します。
-- 引数・実装上限・旧専用2ツールの切替条件は[ボードAPI仕様](docs/BOARD-API-REVIEW.md)を参照してください。
-- MCPは /mcp のStreamable HTTP（ステートレス）で提供します。
-
-## 必要なもの
-
-- LinuxホストとDocker Compose（検証環境）。Node.js 24とtarでも開発できます。
-- 接続済み・暗号化済みのSuperSyncアカウントと、そのアクセストークン・暗号化パスワード。
-- KeycloakのRealmとユーザー。OIDCのresource_accessクライアントロール形式に依存します。
-- HTTPSで公開するMCP URLと、外部から到達可能なHTTPSのKeycloak issuer。
-- 公式ソース・npm依存・コンテナを取得するネットワーク接続。
-
-## 初回構築
-
-このリポジトリをcloneしたディレクトリで実行します。
-
-```sh
-cp .env.example .env
-mkdir -p secrets data
-chmod 700 secrets data
-cp examples/supersync.json secrets/supersync.json
-cp examples/accounts.json secrets/accounts.json
-chmod 600 secrets/*.json
-
-# .envとsecrets/*.jsonのプレースホルダーを自分の値へ変更
-# Linuxホストのuid/gidが1000以外なら .env のLOCAL_UID/LOCAL_GIDも変更
-docker compose run --rm dev npm ci
-docker compose run --rm dev npm run setup
-docker compose run --rm dev npm run build
-docker compose run --rm dev npm run check
-docker compose run --rm dev npm test
+```
+MCP client ──HTTP /mcp──▶ supersync-mcp ──/api/sync/ops──▶ SuperSync server ◀── your devices
+                           │ decrypts in memory
+                           │ replays the op log with the app's own reducers
+                           └ writes = new encrypted ops, like any other device
 ```
 
-`npm run setup` は[upstream.json](upstream.json)に固定した公式ソースを取得し、
-SHA-256を検証してvendor-source/へ展開します。
-取得に失敗した場合やチェックサムが違う場合は停止します。
-vendor-source/を編集したり、既存ディレクトリに別版を混在させないでください。
-公式ソースの変更は、このpinとvendor/・抽出コード・回帰試験を一緒に更新してください。
+- **Reads** download the operation log, decrypt it, and replay it through
+  Super Productivity's reducers and operation converter, compiled from a
+  pinned, checksum-verified upstream revision ([upstream.json](upstream.json)).
+  Nothing about task behaviour is re-implemented by hand.
+- **Writes** become ordinary encrypted operations under the server's own
+  device ID. Your other devices apply them with their own code.
+- **It fails closed.** Unknown operation types, a newer sync schema,
+  decryption failures, or gaps in the log stop it with an error instead of
+  guessing.
+- **Writes are guarded.** Every write re-syncs first, must quote the
+  `serverSeq` it last read (so it is rejected if anything changed since),
+  and is stored in a local outbox before sending, so a retry can never apply
+  twice. There is no delete tool.
 
-[認証・公開手順](docs/DEPLOYMENT.md)に沿ってKeycloakとリバースプロキシを設定後：
+## Tools
 
-```sh
-docker compose up -d mcp
-docker compose exec -T mcp node --import tsx src/smoke-read.ts
+| Read (always) | Write (only when enabled) |
+|---|---|
+| `get_sync_status` | `create_task` (incl. subtasks, schedule, deadline, reminders) |
+| `list_today` (Today list + overdue) | `update_task` (title, notes, schedule, deadline, reminders) |
+| `search_tasks` (text, project, tag, done, archived) | `complete_task` / `reopen_task` |
+| `list_tasks` / `get_task` | `update_task_tags` / `set_task_kanban_status` |
+| `list_projects` / `list_tags` | `create_project` |
+| `list_archived_tasks` | `create_board` / `update_board` |
+| `get_board` | |
+
+Not supported: deleting, archiving or restoring, reordering, time tracking.
+
+## Compatibility
+
+Each release targets one Super Productivity version, the one in
+[upstream.json](upstream.json) (currently **v20.3.2**, sync schema 4).
+Keep this server on the same version as your apps. If your apps move to a
+newer sync schema, the server refuses to read or write until it is updated.
+
+## Quick start (Docker, bearer token)
+
+Bearer mode is for running behind something you trust that holds the token,
+such as an MCP gateway on a private network. For direct internet exposure,
+use OIDC mode (below).
+
+1. **Get a SuperSync access token.** Open your SuperSync server's web page,
+   log in, and use **Copy Token**. Tokens are long-lived (365 days by default
+   on the official server), so note when to replace it.
+2. **Run it:**
+
+```yaml
+services:
+  supersync-mcp:
+    image: ghcr.io/mcginn/supersync-mcp:main
+    restart: unless-stopped
+    environment:
+      MCP_AUTH_MODE: bearer
+      MCP_BEARER_TOKEN: ${MCP_BEARER_TOKEN}        # openssl rand -hex 32
+      MCP_WRITE_ENABLED: "false"                   # start read-only
+      SP_TIMEZONE: America/Toronto                 # your timezone (IANA name)
+      SUPERSYNC_BASE_URL: https://sync.example.com
+      SUPERSYNC_ACCESS_TOKEN: ${SUPERSYNC_ACCESS_TOKEN}
+      SUPERSYNC_ENCRYPTION_PASSWORD: ${SUPERSYNC_ENCRYPTION_PASSWORD}
+    volumes:
+      - ./data:/data          # encrypted op cache, device ID and write outbox
+    ports:
+      - "127.0.0.1:1901:1901"
 ```
 
-公開用の初期バインドは127.0.0.1:1901です。
-別ホストのプロキシから接続する場合だけ、MCP_BIND_ADDRESSをプライベートIPに変更し、
-ファイアウォールでプロキシからの接続に限定してください。
+3. Point your MCP client at `http://<host>:1901/mcp` with the header
+   `Authorization: Bearer <MCP_BEARER_TOKEN>`. Call `get_sync_status`, then
+   `list_today`.
+4. When reads look right, set `MCP_WRITE_ENABLED: "true"`. **Try writes on a
+   separate test SuperSync account first.**
 
-## 設定
+The `/data` volume must be writable by uid 1000. Keep it: it holds this
+server's device ID and any pending writes.
 
-| ファイル / 項目 | 内容 |
-|---|---|
-| .env / OIDC_ISSUER | KeycloakのHTTPS Realm URL。末尾のスラッシュも含めissuerと一致させる |
-| .env / MCP_RESOURCE | 外部HTTPS URL。パスは /mcp 固定。JWT audienceにも使用 |
-| .env / OIDC_ROLE_CLIENT_ID | ロールを持つresourceクライアント。既定sp-mcp |
-| .env / OIDC_READ_ROLE・OIDC_WRITE_ROLE | 既定mcp.read / mcp.write |
-| .env / MCP_BIND_ADDRESS・MCP_HOST_PORT | Dockerホスト側の待受。既定127.0.0.1:1901 |
-| secrets/supersync.json | SuperSync URL・accessToken・encryptionPassword |
-| secrets/accounts.json | 検証済みissuer・subとユーザー別資格情報・データディレクトリの対応 |
+## Configuration
 
-複数ユーザーの追加と既存データの移行は[ユーザー別アカウントの手順](docs/USER-ACCOUNTS.md)を参照してください。
+| Variable | Default | Meaning |
+|---|---|---|
+| `MCP_AUTH_MODE` | `oidc` | `bearer` (static token) or `oidc` (Keycloak JWTs with roles) |
+| `MCP_BEARER_TOKEN` | | Bearer mode: shared secret, at least 32 characters |
+| `MCP_WRITE_ENABLED` | `false` | Bearer mode: expose write tools |
+| `SP_TIMEZONE` | process TZ | IANA zone deciding which day "today" and `YYYY-MM-DD` dates mean |
+| `SUPERSYNC_BASE_URL` | | SuperSync server URL. If unset, credentials come from `secrets/supersync.json` |
+| `SUPERSYNC_ACCESS_TOKEN` | | SuperSync access token |
+| `SUPERSYNC_ENCRYPTION_PASSWORD` | | Your sync encryption password |
+| `SUPERSYNC_ALLOW_HTTP` | `false` | Allow `http://` for a server on a private container network |
+| `MCP_DATA_DIR` | `/data` (image) | Bearer mode data directory |
+| `PORT` | `1901` | Listen port |
 
-秘密情報と実環境設定はGit管理対象外です。
-認証トークン、復号パスワード、DB、バックアップをIssueやログに貼り付けないでください。
-Linux上で資格情報ファイルに所有者以外の権限があると読取りを拒否します。
-ネイティブWindowsのファイル権限運用は検証していません。Linuxコンテナを使用してください。
+OIDC mode (`OIDC_ISSUER`, `MCP_RESOURCE`, roles, multiple accounts) is
+documented in Japanese in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and
+[docs/USER-ACCOUNTS.md](docs/USER-ACCOUNTS.md).
 
-## 書込みと再送
+## Security notes
 
-各書込みには一意のrequestIdと、直前の読取り結果のexpectedServerSeqが必要です。
-通信結果が不明な場合は、**同じrequestId・同じ引数**で再実行してください。
+- This process can decrypt all of your sync data. Run it on a host you trust.
+- Never put tokens, the encryption password, `data/` or logs into issues.
+- Bearer mode compares tokens in constant time. Bind to localhost or a private
+  network and keep TLS and authentication of remote callers in front of it.
 
-- STALE_REVISION_READ_AGAIN: 最新状態を読み直し、意図を確認して新しい要求IDで実行。
-- WRITE_PENDING_RETRY_SAME_REQUEST: 送信待ち結果を同じ要求で確認。別要求の新規書込みは停止。
-- WRITE_REJECTED: サーバー側で拒否。競合を自動上書きしません。
+## Development
 
-暗号化した送信本文をSQLiteのoutboxへ記録してから送信します。
-成功済み要求は記録済み結果を返し、再送しません。
-詳細は[運用と制限](docs/OPERATIONS.md)を参照してください。
-
-## 開発・検証
-
-Node.js 24とtarのある環境：
+Node.js 24:
 
 ```sh
 npm ci
-npm run setup
-npm run build
+npm run setup   # fetch the pinned upstream source into vendor-source/ (checksum-verified)
+npm run build   # dist/official.mjs + dist/server.mjs
 npm run check
 npm test
 ```
 
-通常のテストは公開fixtureと模擬通信を使用し、個人の資格情報は不要です。
-GitHub Actionsもこの順で実行します。
+Tests use fixtures and mocked network calls; no credentials are needed. The
+suite runs in `Asia/Tokyo` because its date fixtures assume it.
+`src/smoke-write.ts` writes to a real account: only run it against a
+dedicated test account.
 
-**src/smoke-write.tsは実アカウントにタスクを作成・変更します。**
-通常のテストやCIには含めていません。専用テストアカウントで明示的に実行してください。
-src/probe.ts / inspect-shapes.tsは診断用です。公開Issueへ診断結果を出す前に内容を確認してください。
+To move to a new Super Productivity release, update `upstream.json` (commit
+and SHA-256 of the codeload tarball), align the Angular/NgRx versions with
+that release's lockfile, rebuild and run the tests.
 
-## 対応範囲
+## License
 
-タスクの作成・更新では、[予定と期限](docs/TASK-DATES.md)、[標準リマインダー](docs/TASK-REMINDERS.md)、[サブタスク作成](docs/TASK-SUBTASKS.md)に対応します。日付の解釈は現在 Asia/Tokyo 固定です。通知の配信は同期先の Super Productivity アプリと OS の通知許可に依存します。
-
-[upstream.json](upstream.json)の公式リビジョンとschema version 4を基準にしています。
-別バージョンとの互換性や全ての公式操作を保証するものではありません。
-
-未知の操作・新schema・復号失敗・解消できないログ欠落・因果関係を確認できない修復操作では停止します。
-GUIの通知・外部Issue更新などブラウザEffectsは実行しません。
-暗号化ログはディスク、復号状態はプロセスメモリに保持します。
-このプロセスは同期データを復号できるため、信頼するホストで実行してください。
-
-## コミット前の秘密情報検査
-
-.pre-commit-config.yamlで公式 Betterleaks v1.9.0 のコミット `81aff7a638638aae3a659845d089043e1d8fe9ac` に固定しています。
-cloneした環境ごとにpre-commitをインストールし、`pre-commit install --install-hooks`を実行してください。
-以後、git commit時にステージ済み差分を検査し、検出時はコミットを停止します。
-初回は検査ツールの取得にネットワーク接続が必要です。
-設定ファイルだけをcloneしてもGitフックは自動で有効になりません。
-
-この設定のBetterleaksフックはステージ済み差分を検査します。
-`pre-commit run --all-files`でも未ステージの全ファイルを検査する設定にはなりません。
-初回・公開前は同じ版の Betterleaks で、公開対象だけのディレクトリに対する `betterleaks dir --redact` と、リポジトリの `betterleaks git --log-opts="--all" --redact` も実行してください。生成物や実データを含む作業ディレクトリ全体を公開対象として扱わないでください。
-.gitignoreの除外も併用し、トークン、鍵、data/、secrets/を強制追加しないでください。
-フックをスキップしたコミットや、全種類の秘密情報の検出を保証するものではありません。
-
-## ライセンス
-
-このプロジェクトは[MIT License](LICENSE)です。
-公式から取り込んだコードの著作権表示は保持しています。
-対象と取得元は[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)を参照してください。
+MIT. Upstream-derived code keeps its notice; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

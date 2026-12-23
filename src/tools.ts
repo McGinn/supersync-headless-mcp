@@ -29,6 +29,8 @@ const ERROR_HINTS:Record<string,string>={
  IDEMPOTENCY_KEY_REUSED:'This requestId was already used with different arguments. Use a new requestId.',
  WRITE_REJECTED:'The sync server rejected the change, usually because of a conflicting edit from another device. Read again before retrying.',
  SUPERSYNC_UNAVAILABLE:'The sync server could not be reached. Try again shortly.',
+ SUPERSYNC_AUTH_FAILED:'The sync server rejected the access token (expired or revoked). The server operator must set a new SuperSync access token.',
+ DECRYPTION_FAILED:'Sync data could not be decrypted. The configured encryption password does not match the app.',
  PROJECTION_ACTION_UNSUPPORTED:'The sync log contains a change this server version does not understand. It needs updating to match the app version.',
  UNSUPPORTED_SCHEMA_VERSION:'The app uses a newer sync format than this server supports. It needs updating to match the app version.',
  TODAY_REQUIRES_SCHEDULING:'To add a task to Today, set dueDay to today with update_task.',
@@ -37,14 +39,14 @@ const ERROR_HINTS:Record<string,string>={
 export function makeServer(provider:typeof current=current,canWrite=false,writer:typeof writeTask=writeTask){
  // Keep the largest supported 50-column board request valid, but bound work
  // before schema validation (including unknown nested properties).
- const mcp=new McpServer({name:'super-productivity-mcp',version:'0.3.0'},{maxToolInputElements:16_384});
+ const mcp=new McpServer({name:'super-productivity-mcp',version:'0.4.0'},{maxToolInputElements:16_384});
  const annotations={readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false};
  const output=(value:Record<string,unknown>)=>{
   const text=JSON.stringify(value);
   return {content:[{type:'text' as const,text}],structuredContent:JSON.parse(text) as Record<string,unknown>};
  };
  const error=(e:unknown)=>{
-  const known=new Set(['PROJECTION_ACTION_UNSUPPORTED','PROJECTION_CONFLICT_UNSUPPORTED','PROJECTION_LOG_GAP','PROJECTION_SNAPSHOT_REQUIRED','PROJECTION_NOT_CURRENT','SUPERSYNC_UNAVAILABLE','DECRYPTION_FAILED','UNSUPPORTED_SCHEMA_VERSION','SYNC_LIMIT','SYNC_NO_PROGRESS','WRITE_REJECTED','WRITE_PARTIALLY_ACCEPTED','WRITE_PENDING_RETRY_SAME_REQUEST','IDEMPOTENCY_KEY_REUSED','STALE_REVISION_READ_AGAIN','PROJECT_NOT_FOUND','BOARD_NOT_FOUND','PROJECT_NAME_ALREADY_EXISTS','TASK_NOT_FOUND','WRITE_VALIDATION_FAILED','TAG_NOT_FOUND','TODAY_REQUIRES_SCHEDULING','PARENT_PROJECT_MISMATCH','INVALID_TASK_HIERARCHY','REMINDER_REQUIRES_TIME','REMINDER_SCHEDULE_CONFLICT']);
+  const known=new Set(['PROJECTION_ACTION_UNSUPPORTED','PROJECTION_CONFLICT_UNSUPPORTED','PROJECTION_LOG_GAP','PROJECTION_SNAPSHOT_REQUIRED','PROJECTION_NOT_CURRENT','SUPERSYNC_UNAVAILABLE','SUPERSYNC_AUTH_FAILED','DECRYPTION_FAILED','UNSUPPORTED_SCHEMA_VERSION','SYNC_LIMIT','SYNC_NO_PROGRESS','WRITE_REJECTED','WRITE_PARTIALLY_ACCEPTED','WRITE_PENDING_RETRY_SAME_REQUEST','IDEMPOTENCY_KEY_REUSED','STALE_REVISION_READ_AGAIN','PROJECT_NOT_FOUND','BOARD_NOT_FOUND','PROJECT_NAME_ALREADY_EXISTS','TASK_NOT_FOUND','WRITE_VALIDATION_FAILED','TAG_NOT_FOUND','TODAY_REQUIRES_SCHEDULING','PARENT_PROJECT_MISMATCH','INVALID_TASK_HIERARCHY','REMINDER_REQUIRES_TIME','REMINDER_SCHEDULE_CONFLICT']);
   const code=e instanceof Error&&known.has(e.message)?e.message:'SYNC_FAILED';const hint=ERROR_HINTS[code];
   console.warn(JSON.stringify({event:'sync_failed',reason:code}));
   return {isError:true,content:[{type:'text' as const,text:'Operation failed. Code: '+code+(hint?'. '+hint:'')}]};

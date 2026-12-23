@@ -10,7 +10,9 @@ async function download(db:ReturnType<typeof openStore>,cfg:ReturnType<typeof lo
  let cursor=Number(db.prepare("SELECT value FROM metadata WHERE key='downloadCursor'").get()?.value??0);
  for(let n=0;n<100;n++){
   const url=new URL('/api/sync/ops',cfg.baseUrl);url.searchParams.set('sinceSeq',String(cursor));url.searchParams.set('limit','100');
-  const response=await fetch(url,{headers:{Authorization:'Bearer '+cfg.accessToken},redirect:'error',signal:AbortSignal.timeout(30000)});
+  let response:Response;
+  try{response=await fetch(url,{headers:{Authorization:'Bearer '+cfg.accessToken},redirect:'error',signal:AbortSignal.timeout(30000)});}catch{throw new Error('SUPERSYNC_UNAVAILABLE');}
+  if(response.status===401||response.status===403)throw new Error('SUPERSYNC_AUTH_FAILED');
   if(!response.ok)throw new Error('SUPERSYNC_UNAVAILABLE');
   const {page}=await validatePage(await readLimitedJson(response),cfg.encryptionPassword);storePage(db,page);
   if(page.snapshotVectorClock){
