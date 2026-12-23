@@ -2,8 +2,8 @@ import {z} from 'zod';
 
 const reminder = z.object({minutesBefore:z.union([z.literal(0),z.literal(5),z.literal(10),z.literal(15),z.literal(30),z.literal(60)])}).strict().nullable().optional();
 export const reminderSchema = {
- scheduleReminder:reminder.describe('予定通知。{minutesBefore:0|5|10|15|30|60}。0は同時、nullはNever。未指定は保持し日時変更時は相対再計算。時刻付き予定が必要。'),
- deadlineReminder:reminder.describe('期限通知。{minutesBefore:0|5|10|15|30|60}。0は同時、nullはNever。未指定は保持し日時変更時は相対再計算。時刻付き期限が必要。'),
+ scheduleReminder:reminder.describe('Reminder for a timed schedule: {minutesBefore: 0|5|10|15|30|60} (0 = at the scheduled time). null = never. Omit to keep the current reminder, which moves with the time if the time changes. Requires a timed schedule (dueWithTime).'),
+ deadlineReminder:reminder.describe('Reminder for a timed deadline: {minutesBefore: 0|5|10|15|30|60} (0 = at the deadline). null = never. Omit to keep the current reminder, which moves with the deadline if it changes. Requires a timed deadline (deadlineWithTime).'),
 };
 export type ReminderInput = {scheduleReminder?:{minutesBefore:number}|null;deadlineReminder?:{minutesBefore:number}|null};
 export const reminderOutput = z.object({minutesBefore:z.number().nullable(),remindAt:z.number()}).nullable();

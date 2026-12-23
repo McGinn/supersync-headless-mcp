@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "tsx --import ./tests/setup-timezone.ts --test tests/*.test.ts",
     "probe": "tsx src/probe.ts",
     "setup": "node scripts/fetch-upstream.mjs",
     "build": "node build-official.mjs"

@@ -1,16 +1,21 @@
 import {z} from 'zod';
 import {reminderSchema,resolveReminder,type ReminderInput} from './reminders.js';
-process.env.TZ='Asia/Tokyo';
+// The owner's timezone decides which calendar day "today" and date-only
+// schedules fall on. Super Productivity's reducers read local Date components,
+// so the process TZ is set to match. SP_TIMEZONE takes an IANA zone name.
+export const TIMEZONE=process.env.SP_TIMEZONE||process.env.TZ||Intl.DateTimeFormat().resolvedOptions().timeZone;
+try{new Intl.DateTimeFormat('en-CA',{timeZone:TIMEZONE});}catch{throw new Error('SP_TIMEZONE_INVALID');}
+process.env.TZ=TIMEZONE;
 export type DateInput=ReminderInput & {dueDay?:string|null;dueWithTime?:number|null;deadlineDay?:string|null;deadlineWithTime?:number|null};
 export function validDay(value:string){return /^\d{4}-\d{2}-\d{2}$/.test(value)&&value>='1970-01-01'&&value<='9999-12-31'&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;}
 const day=z.string().refine(v=>{try{return validDay(v);}catch{return false;}}).nullable().optional();
 const timestamp=z.number().int().min(1).max(253402268399999).nullable().optional();
 export const dateSchema={
  ...reminderSchema,
- dueDay:day.describe('予定日 YYYY-MM-DD（日本時間）。dueWithTimeと同時指定不可。nullで予定全体を解除。未指定は保持。'),
- dueWithTime:timestamp.describe('予定日時 Unixミリ秒（絶対時刻、秒や文字列不可）。例: 2026-10-15 09:00 JST = 1792022400000。dueDayと同時指定不可。nullで予定全体を解除。'),
- deadlineDay:day.describe('期限日 YYYY-MM-DD（日本時間）。deadlineWithTimeと同時指定不可。nullで期限全体を解除。未指定は保持。'),
- deadlineWithTime:timestamp.describe('期限日時 Unixミリ秒（絶対時刻）。deadlineDayと同時指定不可。nullで期限全体を解除。'),
+ dueDay:day.describe(`Scheduled day, YYYY-MM-DD in ${TIMEZONE}. Scheduling for today puts the task in Today. Not together with dueWithTime. null clears the whole schedule; omit to keep it.`),
+ dueWithTime:timestamp.describe(`Scheduled date and time as Unix epoch milliseconds (an absolute instant; not seconds, not a string). Convert from ${TIMEZONE} local time. Not together with dueDay. null clears the whole schedule.`),
+ deadlineDay:day.describe(`Deadline day, YYYY-MM-DD in ${TIMEZONE}. Not together with deadlineWithTime. null clears the whole deadline; omit to keep it.`),
+ deadlineWithTime:timestamp.describe(`Deadline date and time as Unix epoch milliseconds (an absolute instant). Convert from ${TIMEZONE} local time. Not together with deadlineDay. null clears the whole deadline.`),
 };
 const schema=z.object(dateSchema);
 export function validateDates(input:DateInput){
@@ -22,12 +27,12 @@ export function hasDates(input:DateInput){return Object.keys(dateSchema).some(k=
 export function dateContext(official:any,state:any,now:number){
  const cfg=state.globalConfig?.misc??{};
  const offset=official.getStartOfNextDayDiffMs(cfg.startOfNextDayTime,cfg.startOfNextDay);
- const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now-offset));
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:TIMEZONE,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now-offset));
  return {today,offset};
 }
 export function dateState(official:any,state:any,now:number){
  const {today,offset}=dateContext(official,state,now);
- // getDbDateStr uses local Date components; this adapter runs in JST.
+ // getDbDateStr uses local Date components; the process runs in TIMEZONE.
  return {...state,appState:{...state.appState,todayStr:today,startOfNextDayDiffMs:offset}};
 }
 export function dateActions(input:DateInput,task:any,context:{today:string;offset:number}){
