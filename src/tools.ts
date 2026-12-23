@@ -1,7 +1,7 @@
 import {publicReminder,reminderOutput} from './reminders.js';
 import {dateSchema,hasDates,validateDates} from './dates.js';
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
-import {z} from 'zod';import {TIMEZONE} from './dates.js';import {boardOutput,columnSchema,columnPatchSchema,publicBoard} from './boards.js';import {writeTask} from './write.js';import {current} from './sync.js';
+import {z} from 'zod';import {TIMEZONE} from './dates.js';import {todayView,searchTasks} from './views.js';import {officialModule} from './projection.js';import {boardOutput,columnSchema,columnPatchSchema,publicBoard} from './boards.js';import {writeTask} from './write.js';import {current} from './sync.js';
 function selectFields(value:any,keys:string[]){return Object.fromEntries(keys.filter(k=>Object.hasOwn(value,k)).map(k=>[k,value[k]]));}
 const taskFields=['id','title','notes','isDone','projectId','tagIds','parentId','subTaskIds','timeEstimate','timeSpent','dueDay','dueWithTime','deadlineDay','deadlineWithTime','created','doneOn'];
 function publicTask(task:any){return {...selectFields(task,taskFields),scheduleReminder:publicReminder(task.dueWithTime,task.remindAt),deadlineReminder:publicReminder(task.deadlineWithTime,task.deadlineRemindAt)};}
@@ -60,6 +60,12 @@ export function makeServer(provider:typeof current=current,canWrite=false,writer
   try{const p=await provider();const task=Object.hasOwn(p.state.tasks.entities,id)?p.state.tasks.entities[id]:(p.state.archiveYoung?.task?.entities?.[id]??p.state.archiveOld?.task?.entities?.[id]??null);return output({serverSeq:p.serverSeq,task:task?publicTask(task):null});}catch(e){return error(e);}
  });
 
+ mcp.registerTool('list_today',{description:'The Today list, as the app shows it: tasks scheduled for today (by day or time) in the user order, plus overdue undone tasks scheduled for an earlier day. Subtasks of a listed task are in its subTaskIds. Use this for "what is on my plate today".',inputSchema:{},outputSchema:{serverSeq:serverSeqOutput,today:z.string(),timezone:z.string(),tasks:z.array(taskOutput),overdue:z.array(taskOutput)},annotations},async()=>{
+  try{const p=await provider();const official=await officialModule();const v=todayView(official,p.state);return output({serverSeq:p.serverSeq,today:v.today,timezone:TIMEZONE,tasks:v.ids.map(id=>publicTask(v.tasks[id])),overdue:v.overdue.map(id=>publicTask(v.tasks[id]))});}catch(e){return error(e);}
+ });
+ mcp.registerTool('search_tasks',{description:'Find tasks by text and/or filters, newest first, paginated. query matches title and notes (case-insensitive). tagId TODAY means "on the Today list". Archived tasks only with includeArchived.',inputSchema:{query:z.string().max(200).optional(),projectId:z.string().min(1).max(255).optional(),tagId:z.string().min(1).max(255).optional(),isDone:z.boolean().optional(),includeArchived:z.boolean().default(false),...pageSchema},outputSchema:{serverSeq:serverSeqOutput,total:z.number().int().min(0),items:z.array(taskOutput)},annotations},async({offset,limit,...filters})=>{
+  try{const p=await provider();const official=await officialModule();const found=searchTasks(official,p.state,filters);return output({serverSeq:p.serverSeq,total:found.length,items:found.slice(offset,offset+limit).map(publicTask)});}catch(e){return error(e);}
+ });
  mcp.registerTool('get_board',{description:'Get a board by ID: its settings, columns and the order of cards in each column. Returns board: null if not found.',inputSchema:{id:z.string().min(1).max(255)},outputSchema:{serverSeq:serverSeqOutput,board:boardOutput.nullable()},annotations},async({id})=>{try{const p=await provider();return output({serverSeq:p.serverSeq,board:publicBoard(p.state.boards.boardCfgs.find((b:any)=>b.id===id))});}catch(e){return error(e);}});
 
  if(canWrite){
