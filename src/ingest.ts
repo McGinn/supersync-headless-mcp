@@ -1,6 +1,7 @@
 import {DatabaseSync} from 'node:sqlite';
 import {decrypt} from '@sp/sync-core';
-import {CURRENT_SCHEMA_VERSION,SuperSyncDownloadOpsResponseSchema} from '@sp/shared-schema';
+import {CURRENT_SCHEMA_VERSION} from '@sp/shared-schema';
+import {SuperSyncDownloadOpsResponseSchema} from '@sp/shared-schema/supersync-http-contract';
 export function openStore(path:string){
  const db=new DatabaseSync(path);
  db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS operations(seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, wire TEXT NOT NULL); CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL);');

@@ -9,13 +9,16 @@
     "esModuleInterop": true,
     "paths": {
       "@sp/sync-core": [
-        "./vendor/sync-core/src/index.ts"
+        "./vendor-source/packages/sync-core/src/index.ts"
       ],
       "@sp/shared-schema": [
-        "./vendor/shared-schema/src/index.ts"
+        "./vendor-source/packages/shared-schema/src/index.ts"
       ],
       "@sp/sync-providers/*": [
-        "./vendor/sync-providers/src/*.ts"
+        "./vendor-source/packages/sync-providers/src/*.ts"
+      ],
+      "@sp/shared-schema/supersync-http-contract": [
+        "./vendor-source/packages/shared-schema/src/supersync-http-contract.ts"
       ]
     },
     "experimentalDecorators": true

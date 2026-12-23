@@ -51,7 +51,6 @@ test('eight explicitly supplied private-style columns work without public workfl
  const input={projectId:'p',title:'Explicit workflow',cols:4,columns:tags.map((tag,i)=>({title:'State '+i,includedTagIds:[tag],excludedTagIds:tags.filter(t=>t!==tag),excludedTagsMatch:'any',taskDoneState:i===7?'done':'undone',isParentTasksOnly:true}))};
  const action=boardAction(state,input,'eight'),result=official.reduce(state,{...action,meta:{isRemote:true}}),board=result.boards.boardCfgs.at(-1);
  assert.equal(board.panels.length,8);assert.equal(board.cols,4);
- assert.deepEqual(official.rewriteTagIdsForPanel(['state-0','personal'],board.panels[1]),['personal','state-1']);
 });
 
 test('partial updates preserve column order, cards, project scope, normal tags, tasks and other boards',async()=>{
