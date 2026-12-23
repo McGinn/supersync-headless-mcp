@@ -1,6 +1,6 @@
 {
   "name": "sp-mcp",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,8 @@
     "probe": "tsx src/probe.ts",
     "setup": "node scripts/fetch-upstream.mjs",
     "build": "node build-official.mjs && node build-server.mjs",
-    "start": "node dist/server.mjs"
+    "start": "node dist/server.mjs",
+    "live-write-test": "npm run build && tsx scripts/live-write-test.ts"
   },
   "dependencies": {
     "@angular/compiler": "22.2.6",
