@@ -45,3 +45,17 @@ test('search matches title and notes, filters, TODAY, and archives only on reque
  assert.deepEqual(ids({tagId:'TODAY',isDone:true}),['doneToday']);
  assert.deepEqual(ids({projectId:'p2'}),['archivedProject']);
 });
+test('a viewer timezone moves "today" and maps timed tasks to that zone',async()=>{
+ const official=await officialModule();const s=state();
+ // NOW = 2026-10-15 03:00 UTC: still 2026-10-14 in Los Angeles (20:00).
+ const la=todayView(official,s,NOW,'America/Los_Angeles');
+ assert.equal(la.today,'2026-10-14');
+ assert.ok(!la.ids.includes('byDay'),'a task dated 10-15 is not today in LA yet');
+ // byTime = 2026-10-15 09:00 UTC = 02:00 LA on 10-15: tomorrow there, not overdue.
+ assert.ok(!la.ids.includes('byTime'));assert.ok(!la.overdue.includes('byTime'));
+ // overdueTime = 2026-10-13 01:00 UTC = 10-12 18:00 LA: overdue in both zones.
+ assert.ok(la.overdue.includes('overdueTime'));
+ const home=todayView(official,s,NOW);
+ assert.ok(home.ids.includes('byTime'));
+ assert.deepEqual(searchTasks(official,s,{tagId:'TODAY',timezone:'America/Los_Angeles'},NOW).length,0);
+});

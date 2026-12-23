@@ -12,34 +12,41 @@ export function activeProjectTasks(state:any):Record<string,any>{
 }
 
 /** Calendar day (YYYY-MM-DD) of an instant in TIMEZONE, honouring the app's start-of-next-day offset. */
-export function dayOf(ms:number,offset:number){
- return new Intl.DateTimeFormat('en-CA',{timeZone:TIMEZONE,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms-offset));
+export function dayOf(ms:number,offset:number,zone:string=TIMEZONE){
+ return new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms-offset));
 }
 
-export function todayView(official:any,state:any,now=Date.now()){
- const {today,offset}=dateContext(official,state,now);
+/**
+ * zone: the viewer's timezone (default: the home TIMEZONE). The app decides
+ * which day a timed task is on from the process clock zone, so for another
+ * zone timed tasks are first mapped to their calendar day there and passed to
+ * the same official function as date-only tasks.
+ */
+export function todayView(official:any,state:any,now=Date.now(),zone:string=TIMEZONE){
+ const {today,offset}=dateContext(official,state,now,zone);
  const tasks=activeProjectTasks(state);
- const ids:string[]=official.computeOrderedTaskIdsForToday(state.tag?.entities?.TODAY,tasks,today,offset);
+ const membership=zone===TIMEZONE?tasks:Object.fromEntries(Object.entries(tasks).map(([id,t]:[string,any])=>[id,t.dueWithTime?{id,parentId:t.parentId,dueDay:dayOf(t.dueWithTime,offset,zone),dueWithTime:undefined}:t]));
+ const ids:string[]=official.computeOrderedTaskIdsForToday(state.tag?.entities?.TODAY,membership,today,offset);
  const todaySet=new Set(ids);
  const overdue=Object.values(tasks).filter((t:any)=>{
   if(t.isDone||todaySet.has(t.id))return false;
-  if(t.parentId&&tasks[t.parentId]&&!tasks[t.parentId].isDone&&isOverdue(tasks[t.parentId],today,offset))return false; // shown under its parent
-  return isOverdue(t,today,offset);
- }).sort((a:any,b:any)=>dueKey(a,offset).localeCompare(dueKey(b,offset))).map((t:any)=>t.id);
+  if(t.parentId&&tasks[t.parentId]&&!tasks[t.parentId].isDone&&isOverdue(tasks[t.parentId],today,offset,zone))return false; // shown under its parent
+  return isOverdue(t,today,offset,zone);
+ }).sort((a:any,b:any)=>dueKey(a,offset,zone).localeCompare(dueKey(b,offset,zone))).map((t:any)=>t.id);
  return {today,ids,overdue,tasks};
 }
-function dueKey(t:any,offset:number){return t.dueWithTime?dayOf(t.dueWithTime,offset):t.dueDay??'';}
-function isOverdue(t:any,today:string,offset:number){
+function dueKey(t:any,offset:number,zone:string){return t.dueWithTime?dayOf(t.dueWithTime,offset,zone):t.dueDay??'';}
+function isOverdue(t:any,today:string,offset:number,zone:string){
  // Same mutual exclusivity as the app: dueWithTime wins over dueDay.
- if(t.dueWithTime)return dayOf(t.dueWithTime,offset)<today;
+ if(t.dueWithTime)return dayOf(t.dueWithTime,offset,zone)<today;
  return typeof t.dueDay==='string'&&t.dueDay<today;
 }
 
-export type SearchInput={query?:string;projectId?:string;tagId?:string;isDone?:boolean;includeArchived?:boolean};
+export type SearchInput={query?:string;projectId?:string;tagId?:string;isDone?:boolean;includeArchived?:boolean;timezone?:string};
 export function searchTasks(official:any,state:any,input:SearchInput,now=Date.now()){
  const pool:Record<string,any>=input.includeArchived?{...state.archiveOld?.task?.entities,...state.archiveYoung?.task?.entities,...state.tasks.entities}:state.tasks.entities;
  const needle=input.query?.trim().toLowerCase();
- const today=input.tagId==='TODAY'?new Set(todayView(official,state,now).ids):undefined;
+ const today=input.tagId==='TODAY'?new Set(todayView(official,state,now,input.timezone??TIMEZONE).ids):undefined;
  return Object.values(pool).filter((t:any)=>{
   if(!t)return false;
   if(needle&&!(String(t.title??'').toLowerCase().includes(needle)||String(t.notes??'').toLowerCase().includes(needle)))return false;

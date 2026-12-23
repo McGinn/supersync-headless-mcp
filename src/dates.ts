@@ -24,10 +24,11 @@ export function validateDates(input:DateInput){
 export function hasDates(input:DateInput){return Object.keys(dateSchema).some(k=>input[k as keyof DateInput]!==undefined);}
 // SP pure reducers read appState for their logical day. Capture it from the
 // operation timestamp in the single-account owner's timezone, not host UTC.
-export function dateContext(official:any,state:any,now:number){
+export function validTimeZone(zone:string){try{new Intl.DateTimeFormat('en-CA',{timeZone:zone});return true;}catch{return false;}}
+export function dateContext(official:any,state:any,now:number,zone:string=TIMEZONE){
  const cfg=state.globalConfig?.misc??{};
  const offset=official.getStartOfNextDayDiffMs(cfg.startOfNextDayTime,cfg.startOfNextDay);
- const today=new Intl.DateTimeFormat('en-CA',{timeZone:TIMEZONE,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now-offset));
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now-offset));
  return {today,offset};
 }
 export function dateState(official:any,state:any,now:number){
